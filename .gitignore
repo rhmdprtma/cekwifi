@@ -1,0 +1,5 @@
+# Jangan upload yang ini ke GitHub
+.DS_Store
+auth/
+.env
+node_modules/
