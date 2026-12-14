@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TAMAYANA - Cek WiFi</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#0f0f0f;color:#fff;padding:16px;margin:0}
+h1{font-size:22px}
+.card{background:#1e1e1e;padding:16px;border-radius:16px;margin:14px 0}
+button{width:100%;padding:15px;border:0;border-radius:12px;font-size:17px;font-weight:800;margin:6px 0}
+.btn-green{background:#25D366;color:#000}
+.btn-blue{background:#00A8FF;color:#fff}
+.btn-yellow{background:#FFD60A;color:#000}
+input{width:100%;padding:13px;border-radius:10px;border:0;background:#333;color:#fff;font-size:16px;margin:8px 0}
+.small{font-size:13px;color:#aaa;line-height:1.5}
+.big{font-size:32px;font-weight:800}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.box{background:#2a2a2a;padding:12px;border-radius:12px;text-align:center}
+</style>
+</head>
+<body>
+
+<h1>📶 TAMAYANA - Cek WiFi Akurat</h1>
+<p class="small">Modal: iPhone + GitHub doang. Scan dari Router = 100% akurat.</p>
+
+<div class="card">
+  <b>1. LIAT SIAPA AJA YANG NYAMBUNG</b>
+  <p class="small">Router lu yang paling tau. Ini bakal buka halaman admin router lu, disitu ada daftar Client List yang lagi ONLINE sekarang.</p>
+  <label>IP Router Lu:</label>
+  <input id="routerIp" value="192.168.1.1">
+  <button class="btn-green" onclick="bukaRouter()">BUKA DAFTAR PERANGKAT DI ROUTER</button>
+  <p class="small">
+    Abis kebuka, login (biasanya admin/admin, cek stiker belakang router).<br>
+    Cari menu: <b>Client List / DHCP / Connected Devices</b><br>
+    Kalau ada HP yang gak lu kenal = ada yang numpang!
+  </p>
+</div>
+
+<div class="card">
+  <b>2. CEK IP & JARINGAN LU</b>
+  <button class="btn-yellow" onclick="cekIP()">CEK IP LOKAL GUA</button>
+  <div id="hasilIP" class="small" style="margin-top:10px">Belum di cek</div>
+</div>
+
+<div class="card">
+  <b>3. CEK KECEPATAN INTERNET (AKURAT)</b>
+  <p class="small">Pake 2x tes biar akurat, bukan 1x doang.</p>
+  <div class="grid">
+    <div class="box"><div class="small">Download</div><div class="big" id="dl">--</div><div class="small">Mbps</div></div>
+    <div class="box"><div class="small">Upload</div><div class="big" id="ul">--</div><div class="small">Mbps</div></div>
+  </div>
+  <div class="box" style="margin-top:10px"><div class="small">Ping</div><div class="big" id="ping">-- ms</div></div>
+  <button class="btn-blue" onclick="tesSpeed()">MULAI TES KECEPATAN</button>
+  <div id="statusSpeed" class="small"></div>
+</div>
+
+<div class="card">
+  <b>Cara Baca Hasilnya:</b>
+  <p class="small">
+    - Di Router, hitung ada berapa perangkat. Kalau di rumah lu cuma 3 HP, tapi di router ada 5, berarti 2 numpang.<br>
+    - Download di bawah 10 Mbps = lemot, kebanyakan yang numpang.<br>
+    - Ping di atas 100ms = gak enak buat game.
+  </p>
+</div>
+
+<script>
+// 1. Buka router
+function bukaRouter(){
+  let ip = document.getElementById('routerIp').value.trim() || '192.168.1.1';
+  window.open('http://' + ip, '_blank');
+}
+
+// 2. Cek IP Lokal pake WebRTC - ini cara akurat di iPhone tanpa aplikasi
+async function cekIP(){
+  document.getElementById('hasilIP').innerHTML = 'Lagi ngecek...';
+  try{
+    let pc = new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
+    pc.createDataChannel('');
+    let offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    pc.onicecandidate = (e)=>{
+      if(!e.candidate) return;
+      let ip = /([0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3})/.exec(e.candidate.candidate);
+      if(ip){
+        document.getElementById('hasilIP').innerHTML = `IP Lokal Lu: <b>${ip[1]}</b><br>Network: ${ip[1].split('.').slice(0,3).join('.')}.0/24<br><br>Ini IP iPhone lu di WiFi ini.`;
+        pc.close();
+      }
+    };
+    setTimeout(()=>{ document.getElementById('hasilIP').innerHTML += '<br><br>Kalau gak muncul, buka di Safari, jangan di aplikasi GitHub.'; }, 5000);
+  }catch(e){
+    document.getElementById('hasilIP').innerHTML = 'Gagal: ' + e.message;
+  }
+}
+
+// 3. Speedtest Akurat - Download file 10MB dari Cloudflare, hitung waktunya
+async function tesSpeed(){
+  document.getElementById('statusSpeed').innerHTML = 'Lagi ngetes 3x, tunggu 15 detik...';
+  let dls = [], uls = [], pings = [];
+  for(let i=0;i<3;i++){
+    // Ping
+    let t0 = performance.now();
+    await fetch('https://speed.cloudflare.com/__down?bytes=0', {cache:'no-store'}).catch(()=>{});
+    let ping = performance.now() - t0;
+    pings.push(ping);
+
+    // Download - file 10MB
+    let start = performance.now();
+    let res = await fetch('https://speed.cloudflare.com/__down?bytes=10000000', {cache:'no-store'});
+    await res.arrayBuffer();
+    let dur = (performance.now() - start)/1000;
+    let dl = (10*8)/dur; // Mbps
+    dls.push(dl);
+
+    // Upload - kirim data 2MB
+    let data = new Uint8Array(2000000);
+    let upStart = performance.now();
+    await fetch('https://speed.cloudflare.com/__up', {method:'POST', body:data}).catch(()=>{});
+    let upDur = (performance.now() - upStart)/1000;
+    let ul = (2*8)/upDur;
+    uls.push(ul);
+
+    document.getElementById('statusSpeed').innerHTML = `Tes ${i+1}/3 selesai: Download ${dl.toFixed(1)} Mbps`;
+  }
+  let avgDl = dls.reduce((a,b)=>a+b)/dls.length;
+  let avgUl = uls.reduce((a,b)=>a+b)/uls.length;
+  let avgPing = pings.reduce((a,b)=>a+b)/pings.length;
+  document.getElementById('dl').innerText = avgDl.toFixed(1);
+  document.getElementById('ul').innerText = avgUl.toFixed(1);
+  document.getElementById('ping').innerText = avgPing.toFixed(0) + ' ms';
+  document.getElementById('statusSpeed').innerHTML = `Selesai! Rata-rata dari 3x tes (ini yang akurat, bukan 1x tes).`;
+}
+</script>
+</body>
+</html>
